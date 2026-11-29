@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { FREE_IMPORT_LIMIT, useGoodscrollStore } from '@/hooks/useGoodscrollStore';
+import { trackAppOpened } from '@/lib/analytics';
 import { GlassTopBar } from '@/components/GlassTopBar';
 import { VerticalReel } from '@/components/VerticalReel';
 import { StoryCardView } from '@/components/StoryCardView';
@@ -67,6 +68,19 @@ export function App() {
     signOutGoogle,
     dismissImportBanner,
   } = useGoodscrollStore();
+
+  useEffect(() => {
+    const isStandalone =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+        (window.navigator as { standalone?: boolean }).standalone === true);
+    trackAppOpened({
+      is_standalone: isStandalone,
+      theme: settings.theme,
+    });
+    // Fire once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeReaderCard =
     activeBook && activeBook.cards[activeReaderIndex]

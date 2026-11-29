@@ -3,5 +3,6 @@ dist
 dist-catalog
 .firebase
 *.tsbuildinfo
+.env
 *.local
 .DS_Store

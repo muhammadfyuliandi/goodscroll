@@ -13,6 +13,13 @@ import type { ShareCardMode } from '@/utils/shareCardRenderer';
 import { goodscrollStorage } from '@/data/repositories';
 import { getStarterBooks } from '@/data/starterManuscripts';
 import {
+  trackBookAdded,
+  trackCardSettled,
+  trackDailyGoalCompleted,
+  trackHighlightSaved,
+  trackUploadLimitHit,
+} from '@/lib/analytics';
+import {
   computeForgivingStreak,
   getLocalDateKey,
   loadLocalRitualState,
@@ -559,6 +566,10 @@ export function useGoodscrollStore() {
 
       if (justCompletedDailyRitual && shouldShowDailyCompleteToast(todayKey)) {
         markDailyCompleteToastShown(todayKey);
+        trackDailyGoalCompleted({
+          daily_goal: nextState.dailyGoal,
+          current_streak: nextState.currentStreak,
+        });
         trackGoodscrollEvent('daily_ritual_completed', {
           streak: nextState.currentStreak,
           daily_goal: nextState.dailyGoal,
@@ -728,6 +739,7 @@ export function useGoodscrollStore() {
       const card = activeBook.cards[cardIndex];
       if (card) {
         registerCardReadForRitual(card);
+        trackCardSettled();
       }
       persistProgressSilently(activeBook, cardIndex);
     },
@@ -750,6 +762,7 @@ export function useGoodscrollStore() {
     };
     const nowSaved = await goodscrollStorage.toggleSavedCard(entry);
     if (nowSaved) {
+      trackHighlightSaved();
       setShowHighlightHint(false);
       try {
         localStorage.setItem(HIGHLIGHT_HINT_SEEN_KEY, 'true');
@@ -845,6 +858,7 @@ export function useGoodscrollStore() {
   const importBookFile = useCallback(
     async (file: File): Promise<boolean> => {
       if (importedBooksCount >= FREE_IMPORT_LIMIT) {
+        trackUploadLimitHit();
         setIsAddLibraryOpen(false);
         setIsPlusOpen(true);
         return false;
@@ -857,6 +871,7 @@ export function useGoodscrollStore() {
 
       try {
         const { book, telemetry } = await compileUploadedFile(file);
+        trackBookAdded({ source: 'upload' });
         trackGoodscrollEvent('book_imported', {
           format: file.name.split('.').pop()?.toLowerCase() ?? 'unknown',
           chapters: telemetry.chapterCount,
@@ -892,6 +907,7 @@ export function useGoodscrollStore() {
       }
 
       const { book, telemetry } = await fetchAndCompileGutendexBook(classic);
+      trackBookAdded({ source: 'classic' });
       trackGoodscrollEvent('classic_added', {
         gutendex_id: classic.id,
         chapters: telemetry.chapterCount,
@@ -943,6 +959,7 @@ export function useGoodscrollStore() {
         source: 'pasted',
       });
 
+      trackBookAdded({ source: 'paste' });
       trackGoodscrollEvent('pasted_text_imported', {
         cards: telemetry.cardCount,
         words: telemetry.totalWords,

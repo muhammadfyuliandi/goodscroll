@@ -268,6 +268,19 @@ export function RitualView({
             <span>{primaryCtaLabel}</span>
             <ArrowRight className="w-4 h-4" strokeWidth={2.1} />
           </button>
+
+          {import.meta.env.VITE_FEEDBACK_URL && (
+            <div className="pt-4 text-center">
+              <a
+                href={import.meta.env.VITE_FEEDBACK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-ui text-[13px] text-[var(--ink-caption)] opacity-80 hover:opacity-100 active:opacity-60 transition-opacity inline-block"
+              >
+                Send feedback · Report a bug ↗
+              </a>
+            </div>
+          )}
         </div>
       </div>
     </main>
