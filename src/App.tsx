@@ -127,7 +127,11 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
+    <div
+      className={`w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative ${
+        viewMode === 'read' ? 'h-dvh h-[100svh] overflow-hidden' : 'min-h-dvh'
+      }`}
+    >
       {/* Ultra-subtle tactile paper grain on Warm Paper & Sepia */}
       <div className="folio-paper-grain" aria-hidden="true" />
 

@@ -212,43 +212,39 @@ body,
   display: none;
 }
 
-/* Vertical Snap Scroller — 100svh locked so mobile address bar never resizes slides mid-scroll */
+/* Lock root overscroll while in Read view so swiping down on Card 0 never triggers pull-to-refresh */
+html.folio-read-lock,
+html.folio-read-lock body,
+html.folio-read-lock #root {
+  overscroll-behavior-y: none;
+  overflow: hidden;
+  height: 100dvh;
+  height: 100svh;
+}
+
+/* Deterministic 3-Card Gesture Pager — 100svh locked with 100dvh fallback */
 .folio-reel {
-  position: fixed;
-  inset: 0;
-  height: 100vh;
+  position: relative;
+  height: 100dvh;
   height: 100svh;
   width: 100%;
-  overflow-y: scroll;
-  overflow-x: hidden;
-  overflow-anchor: none;
-  scroll-snap-type: y mandatory;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
-.folio-reel::-webkit-scrollbar {
-  display: none;
-}
-
-.folio-snap-slot {
+.folio-pager-slot {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset: 0;
   width: 100%;
-  height: 100vh;
-  height: 100svh;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  overflow-anchor: none;
+  height: 100%;
+  overflow: hidden;
+  will-change: transform;
   contain: layout style paint;
 }
 
 .folio-snap-card {
-  height: 100vh;
-  height: 100svh;
+  height: 100%;
   width: 100%;
   position: relative;
 }
