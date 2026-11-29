@@ -1,0 +1,463 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Goodscroll Book-Scrolling PWA
+// ===============================================================
+//
+// Strictly private per-user data model. Zero public collections.
+// All paths not explicitly matched below are denied by default.
+//
+// Note on subcollections: `progress`, `savedCards`, `ritual`, and
+// `books` are scoped directly to the authenticated user's UID
+// namespace (`users/{userId}`) and do not require the parent
+// `users/{userId}` settings document to exist first, since an
+// offline-first reader may sync progress, highlights, streaks, or
+// uploaded books before modifying appearance settings.
+//
+// Note on timestamps: Goodscroll uses client-generated JavaScript
+// epoch millisecond numbers (`Date.now()`) rather than Firestore
+// server timestamps so offline-first edits merge deterministically
+// across devices. All epoch fields are range-checked to
+// `0..8640000000000000` (valid JS Date range).
+//
+// ---------------------------------------------------------------
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID (`request.auth.uid`)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - settings: map (required) — Reader appearance preferences
+//       - theme: string (required, enum: 'paper' | 'light' | 'sepia' | 'oled')
+//       - fontSize: int (required, range: 1..5)
+//       - fontFamily: string (required, enum: 'serif' | 'sans')
+//       - ambientGlow: bool (required)
+//   - updatedAt: number (required, range: 0..8640000000000000) — Epoch ms
+//
+// ---------------------------------------------------------------
+// Collection: users/{userId}/progress/{bookId}
+// Document ID: Book identifier (`bookId`, 1..120 chars)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - bookId: string (required, immutable, 1..120 chars, == document ID)
+//   - cardIndex: int (required, range: 0..50000)
+//   - percent: int (required, range: 0..100)
+//   - updatedAt: number (required, range: 0..8640000000000000) — Epoch ms
+//
+// ---------------------------------------------------------------
+// Collection: users/{userId}/savedCards/{entryId} (Highlights)
+// Document ID: Sanitized saved card entry identifier (`entryId`)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - id: string (required, immutable, 1..200 chars) — `${bookId}:${cardId}`
+//   - bookId: string (required, immutable, 1..120 chars)
+//   - bookTitle: string (required, 1..240 chars)
+//   - bookAuthor: string (required, 1..160 chars)
+//   - cardId: string (required, immutable, 1..160 chars)
+//   - cardIndex: int (required, range: 0..50000)
+//   - chapterTitle: string (required, 1..200 chars)
+//   - beat: string (required, enum: 'opener' | 'hook' | 'dialogue' |
+//                                   'pullquote' | 'narrative' | 'cliffhanger')
+//   - paragraphs: list<string> (required, 1..6 items, each 1..2000 chars)
+//   - accentHex: string (required, 4..16 chars, hex color `^#[0-9a-fA-F]{3,8}$`)
+//   - savedAt: number (required, range: 0..8640000000000000) — Epoch ms
+//
+// ---------------------------------------------------------------
+// Collection: users/{userId}/ritual/{docId}
+// Document ID: Strictly `'state'` (`docId == 'state'`)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - dailyGoal: int (required, range: 3..100) — Daily card reading target
+//   - dailyCounts: map<string, int> (required, size <= 400) — YYYY-MM-DD -> cards read
+//   - dailyMinutes: map<string, number> (required, size <= 400) — YYYY-MM-DD -> minutes read
+//   - currentStreak: int (required, range: 0..5000)
+//   - longestStreak: int (required, range: 0..5000)
+//   - updatedAt: number (required, range: 0..8640000000000000) — Epoch ms
+//
+// ---------------------------------------------------------------
+// Collection: users/{userId}/books/{bookId}
+// Document ID: User-uploaded book identifier (`bookId`, 1..120 chars)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - id: string (required, immutable, 1..120 chars, == document ID)
+//   - title: string (required, 1..240 chars)
+//   - author: string (required, 1..160 chars)
+//   - genre: string (required, 1..80 chars)
+//   - totalCards: int (required, range: 1..50000)
+//   - addedAt: number (required, immutable, range: 0..8640000000000000) — Epoch ms
+//   - storagePath: string (required, 0..300 chars, empty or scoped to
+//                          `users/{userId}/books/...` without traversal)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the userId namespace
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify optional `uid` field matches caller on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify optional `uid` field cannot be mutated on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Enforce strict schema: document contains ONLY the allowed top-level keys
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Enforce required fields: document contains ALL required top-level keys
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Protect immutable fields from being modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a non-negative JavaScript epoch millisecond number (rejects NaN/Inf/negatives)
+    function isValidEpochMs(value) {
+      return value is number && value >= 0 && value <= 8640000000000000;
+    }
+
+    // Validate a single card paragraph string (prevents DoS via oversized list elements)
+    function isValidParagraph(p) {
+      return p is string && p.size() >= 1 && p.size() <= 2000;
+    }
+
+    // Deep-validate paragraphs list: 1..6 non-empty strings, each <= 2000 chars
+    function isValidParagraphList(paragraphs) {
+      return paragraphs is list &&
+        paragraphs.size() >= 1 &&
+        paragraphs.size() <= 6 &&
+        isValidParagraph(paragraphs[0]) &&
+        (paragraphs.size() < 2 || isValidParagraph(paragraphs[1])) &&
+        (paragraphs.size() < 3 || isValidParagraph(paragraphs[2])) &&
+        (paragraphs.size() < 4 || isValidParagraph(paragraphs[3])) &&
+        (paragraphs.size() < 5 || isValidParagraph(paragraphs[4])) &&
+        (paragraphs.size() < 6 || isValidParagraph(paragraphs[5]));
+    }
+
+    // Validate a YYYY-MM-DD calendar date key (month 01..12, day 01..31)
+    function isValidCalendarDateKey(key) {
+      return key is string &&
+        key.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    // Spot-check the first entry of a non-empty dailyCounts map
+    function isValidDailyCountSample(counts) {
+      let k = counts.keys()[0];
+      return isValidCalendarDateKey(k) &&
+        counts[k] is int &&
+        counts[k] >= 0 &&
+        counts[k] <= 50000;
+    }
+
+    // Validate dailyCounts map (YYYY-MM-DD -> non-negative int, max 400 days).
+    // Note: Firestore CEL cannot iterate over dynamic map keys; size is bounded
+    // to 400 entries and the first key/value pair (when non-empty) is spot-checked.
+    function isValidDailyCounts(counts) {
+      return counts is map &&
+        counts.size() <= 400 &&
+        (counts.size() == 0 || isValidDailyCountSample(counts));
+    }
+
+    // Spot-check the first entry of a non-empty dailyMinutes map
+    function isValidDailyMinuteSample(minutes) {
+      let k = minutes.keys()[0];
+      return isValidCalendarDateKey(k) &&
+        minutes[k] is number &&
+        minutes[k] >= 0 &&
+        minutes[k] <= 10000;
+    }
+
+    // Validate dailyMinutes map (YYYY-MM-DD -> non-negative number, max 400 days).
+    // Note: Firestore CEL cannot iterate over dynamic map keys; size is bounded
+    // to 400 entries and the first key/value pair (when non-empty) is spot-checked.
+    function isValidDailyMinutes(minutes) {
+      return minutes is map &&
+        minutes.size() <= 400 &&
+        (minutes.size() == 0 || isValidDailyMinuteSample(minutes));
+    }
+
+    // Validate a non-empty storage path string is scoped to `users/{userId}/books/...`
+    // with no `.` or `..` traversal segments
+    function isValidNonEmptyBookStoragePath(path, userId) {
+      let parts = path.split('/');
+      return parts.size() >= 4 &&
+        parts[0] == 'users' &&
+        parts[1] == userId &&
+        parts[2] == 'books' &&
+        parts[3].size() >= 1 &&
+        !('..' in parts) &&
+        !('.' in parts);
+    }
+
+    // Validate that a storage path is either empty or strictly scoped to
+    // `users/{userId}/books/...` with no `.` or `..` traversal segments
+    function isScopedBookStoragePath(path, userId) {
+      return path is string &&
+        path.size() <= 300 &&
+        (path == '' || isValidNonEmptyBookStoragePath(path, userId));
+    }
+
+    // ===============================================================
+    // Domain Validators (invoked on BOTH create and update)
+    // ===============================================================
+
+    // Validate reader appearance settings map
+    function isValidSettings(settings) {
+      return settings is map &&
+        settings.keys().hasOnly(['theme', 'fontSize', 'fontFamily', 'ambientGlow']) &&
+        settings.keys().hasAll(['theme', 'fontSize', 'fontFamily', 'ambientGlow']) &&
+        settings.theme is string &&
+        settings.theme in ['paper', 'light', 'sepia', 'oled'] &&
+        settings.fontSize is int &&
+        settings.fontSize >= 1 &&
+        settings.fontSize <= 5 &&
+        settings.fontFamily is string &&
+        settings.fontFamily in ['serif', 'sans'] &&
+        settings.ambientGlow is bool;
+    }
+
+    // Validate `users/{userId}` document
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['settings', 'updatedAt']) &&
+        hasRequiredFields(['settings', 'updatedAt']) &&
+        isValidSettings(data.settings) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    // Validate `users/{userId}/progress/{bookId}` document
+    function isValidProgress(data, bookId) {
+      return hasOnlyAllowedFields(['bookId', 'cardIndex', 'percent', 'updatedAt']) &&
+        hasRequiredFields(['bookId', 'cardIndex', 'percent', 'updatedAt']) &&
+        data.bookId is string &&
+        data.bookId.size() >= 1 &&
+        data.bookId.size() <= 120 &&
+        data.bookId == bookId &&
+        data.cardIndex is int &&
+        data.cardIndex >= 0 &&
+        data.cardIndex <= 50000 &&
+        data.percent is int &&
+        data.percent >= 0 &&
+        data.percent <= 100 &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    // Validate `users/{userId}/savedCards/{entryId}` document (Highlights)
+    function isValidSavedCard(data) {
+      return hasOnlyAllowedFields([
+          'id',
+          'bookId',
+          'bookTitle',
+          'bookAuthor',
+          'cardId',
+          'cardIndex',
+          'chapterTitle',
+          'beat',
+          'paragraphs',
+          'accentHex',
+          'savedAt'
+        ]) &&
+        hasRequiredFields([
+          'id',
+          'bookId',
+          'bookTitle',
+          'bookAuthor',
+          'cardId',
+          'cardIndex',
+          'chapterTitle',
+          'beat',
+          'paragraphs',
+          'accentHex',
+          'savedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 200 &&
+        data.bookId is string &&
+        data.bookId.size() >= 1 &&
+        data.bookId.size() <= 120 &&
+        data.bookTitle is string &&
+        data.bookTitle.size() >= 1 &&
+        data.bookTitle.size() <= 240 &&
+        data.bookAuthor is string &&
+        data.bookAuthor.size() >= 1 &&
+        data.bookAuthor.size() <= 160 &&
+        data.cardId is string &&
+        data.cardId.size() >= 1 &&
+        data.cardId.size() <= 160 &&
+        data.cardIndex is int &&
+        data.cardIndex >= 0 &&
+        data.cardIndex <= 50000 &&
+        data.chapterTitle is string &&
+        data.chapterTitle.size() >= 1 &&
+        data.chapterTitle.size() <= 200 &&
+        data.beat is string &&
+        data.beat in ['opener', 'hook', 'dialogue', 'pullquote', 'narrative', 'cliffhanger'] &&
+        isValidParagraphList(data.paragraphs) &&
+        data.accentHex is string &&
+        data.accentHex.size() >= 4 &&
+        data.accentHex.size() <= 16 &&
+        data.accentHex.matches('^#[0-9a-fA-F]{3,8}$') &&
+        isValidEpochMs(data.savedAt);
+    }
+
+    // Validate `users/{userId}/ritual/state` document (Streak & daily history)
+    function isValidRitualState(data) {
+      return hasOnlyAllowedFields([
+          'dailyGoal',
+          'dailyCounts',
+          'dailyMinutes',
+          'currentStreak',
+          'longestStreak',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'dailyGoal',
+          'dailyCounts',
+          'dailyMinutes',
+          'currentStreak',
+          'longestStreak',
+          'updatedAt'
+        ]) &&
+        data.dailyGoal is int &&
+        data.dailyGoal >= 3 &&
+        data.dailyGoal <= 100 &&
+        isValidDailyCounts(data.dailyCounts) &&
+        isValidDailyMinutes(data.dailyMinutes) &&
+        data.currentStreak is int &&
+        data.currentStreak >= 0 &&
+        data.currentStreak <= 5000 &&
+        data.longestStreak is int &&
+        data.longestStreak >= 0 &&
+        data.longestStreak <= 5000 &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    // Validate `users/{userId}/books/{bookId}` document (Uploaded book metadata)
+    function isValidBook(data, bookId, userId) {
+      return hasOnlyAllowedFields([
+          'id',
+          'title',
+          'author',
+          'genre',
+          'totalCards',
+          'addedAt',
+          'storagePath'
+        ]) &&
+        hasRequiredFields([
+          'id',
+          'title',
+          'author',
+          'genre',
+          'totalCards',
+          'addedAt',
+          'storagePath'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 120 &&
+        data.id == bookId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 240 &&
+        data.author is string &&
+        data.author.size() >= 1 &&
+        data.author.size() <= 160 &&
+        data.genre is string &&
+        data.genre.size() >= 1 &&
+        data.genre.size() <= 80 &&
+        data.totalCards is int &&
+        data.totalCards >= 1 &&
+        data.totalCards <= 50000 &&
+        isValidEpochMs(data.addedAt) &&
+        isScopedBookStoragePath(data.storagePath, userId);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private per-user profile / reader settings document
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidUser(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      // Private per-user reading progress per book
+      match /progress/{bookId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidProgress(request.resource.data, bookId);
+        allow update: if isOwner(userId) &&
+          isValidProgress(request.resource.data, bookId) &&
+          areImmutableFieldsUnchanged(['bookId']);
+        allow delete: if isOwner(userId);
+      }
+
+      // Private per-user bookmarked / highlighted story cards
+      match /savedCards/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidSavedCard(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidSavedCard(request.resource.data) &&
+          areImmutableFieldsUnchanged(['id', 'bookId', 'cardId']);
+        allow delete: if isOwner(userId);
+      }
+
+      // Private per-user reading ritual (streak & 90-day daily reading history)
+      // Strictly restricted to the singleton `state` document.
+      match /ritual/{docId} {
+        allow read: if isOwner(userId) && docId == 'state';
+        allow create: if isOwner(userId) &&
+          docId == 'state' &&
+          isValidRitualState(request.resource.data);
+        allow update: if isOwner(userId) &&
+          docId == 'state' &&
+          isValidRitualState(request.resource.data);
+        allow delete: if isOwner(userId) && docId == 'state';
+      }
+
+      // Private per-user uploaded book metadata synced across devices
+      match /books/{bookId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidBook(request.resource.data, bookId, userId);
+        allow update: if isOwner(userId) &&
+          isValidBook(request.resource.data, bookId, userId) &&
+          areImmutableFieldsUnchanged(['id', 'addedAt']);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny: block all reads and writes to any other path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

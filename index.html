@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="oled">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" id="theme-color-meta" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Goodscroll" />
+    <meta
+      name="description"
+      content="Replace doomscrolling with your own books in a calm, 10-card vertical reading ritual."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://goodscroll.web.app/" />
+    <meta property="og:site_name" content="Goodscroll" />
+    <meta property="og:title" content="Goodscroll — Calm Book Reader" />
+    <meta
+      property="og:description"
+      content="You're gonna scroll anyway. Read books. Free classics, your own ebooks, or pasted articles—paced into calm vertical cards."
+    />
+    <meta property="og:image" content="https://goodscroll.web.app/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Goodscroll — You're gonna scroll anyway. Read books." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Goodscroll — Calm Book Reader" />
+    <meta
+      name="twitter:description"
+      content="You're gonna scroll anyway. Read books. Free classics, your own ebooks, or pasted articles—paced into calm vertical cards."
+    />
+    <meta name="twitter:image" content="https://goodscroll.web.app/og-card.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-v2.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-v2.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&display=swap"
+      rel="stylesheet"
+    />
+    <title>Goodscroll — Calm Book Reader</title>
+    <script>
+      (function () {
+        try {
+          var raw =
+            localStorage.getItem('goodscroll:settings:v1') ||
+            localStorage.getItem('folio:settings:v1');
+          var theme = 'oled';
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && ['paper', 'light', 'sepia', 'oled'].indexOf(parsed.theme) !== -1) {
+              theme = parsed.theme;
+            }
+          }
+          document.documentElement.setAttribute('data-theme', theme);
+          var colors = { paper: '#FAF8F4', light: '#FFFFFF', sepia: '#F3EBD8', oled: '#000000' };
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', colors[theme] || '#000000');
+          document.documentElement.style.colorScheme = theme === 'oled' ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

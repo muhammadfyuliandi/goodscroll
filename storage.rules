@@ -1,0 +1,36 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidBookUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('application/epub\\+zip')
+          || request.resource.contentType.matches('application/x-mobipocket-ebook')
+          || request.resource.contentType.matches('application/octet-stream')
+          || request.resource.contentType.matches('text/plain.*')
+          || request.resource.contentType.matches('text/markdown.*')
+        );
+    }
+
+    // Strictly private per-user uploaded ebooks (25 MB cap)
+    match /users/{userId}/books/{fileName} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && fileName.size() > 0
+        && fileName.size() <= 200
+        && isValidBookUpload();
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

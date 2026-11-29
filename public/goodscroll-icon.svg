@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Ultra-subtle warm charcoal radial glow fading strictly to pure #000000 well before edges -->
+    <radialGradient id="oledGlow" cx="256" cy="256" r="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171412" stop-opacity="1" />
+      <stop offset="56%" stop-color="#12100E" stop-opacity="0.6" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Editorial warm paper gradients for 3-card stacked vertical deck -->
+    <linearGradient id="cardBack" x1="256" y1="204" x2="256" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A8176" />
+      <stop offset="100%" stop-color="#6B645B" />
+    </linearGradient>
+
+    <linearGradient id="cardMid" x1="256" y1="164" x2="256" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8BFB3" />
+      <stop offset="100%" stop-color="#A89E91" />
+    </linearGradient>
+
+    <linearGradient id="cardFront" x1="256" y1="112" x2="256" y2="358" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3EEE7" />
+      <stop offset="52%" stop-color="#EAE4DC" />
+      <stop offset="100%" stop-color="#DDD5C9" />
+    </linearGradient>
+
+    <!-- Crisp 1px top inner specular highlight on front & mid cards -->
+    <linearGradient id="specularFront" x1="256" y1="112" x2="256" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="specularMid" x1="256" y1="330" x2="256" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Signature warm terracotta-to-amber bookmark ribbon -->
+    <linearGradient id="ribbonGrad" x1="306" y1="112" x2="306" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E07A5F" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+
+    <linearGradient id="ribbonSheen" x1="306" y1="112" x2="306" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Soft ambient shadows between stacked layers -->
+    <filter id="shadowDeck" x="128" y="160" width="256" height="284" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.65" />
+    </filter>
+
+    <filter id="shadowMid" x="124" y="130" width="264" height="292" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#1A1510" flood-opacity="0.48" />
+    </filter>
+
+    <filter id="shadowFront" x="108" y="90" width="296" height="316" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="11" stdDeviation="10" flood-color="#1C1611" flood-opacity="0.44" />
+    </filter>
+
+    <filter id="shadowRibbon" x="262" y="104" width="88" height="146" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#3B1A08" flood-opacity="0.28" />
+    </filter>
+
+    <!-- Clip ribbon cleanly to the front card's rounded top edge -->
+    <clipPath id="frontCardClip">
+      <rect x="148" y="112" width="216" height="246" rx="32" />
+    </clipPath>
+  </defs>
+
+  <!-- Pure #000000 OLED canvas (zero gray square seam on Android splash screens) -->
+  <rect width="512" height="512" fill="#000000" />
+  <circle cx="256" cy="256" r="192" fill="url(#oledGlow)" />
+
+  <!-- Layer 1 (Back card): warm umber-taupe card peeking cleanly beneath stack -->
+  <g filter="url(#shadowDeck)">
+    <rect x="176" y="204" width="160" height="196" rx="22" fill="url(#cardBack)" />
+  </g>
+
+  <!-- Layer 2 (Middle card): warm editorial taupe card peeking beneath hero card -->
+  <g filter="url(#shadowMid)">
+    <rect x="162" y="164" width="188" height="216" rx="27" fill="url(#cardMid)" />
+    <rect x="162.75" y="164.75" width="186.5" height="214.5" rx="26.25" stroke="url(#specularMid)" stroke-width="1.5" />
+  </g>
+
+  <!-- Layer 3 (Front hero reading card): pure warm editorial paper, zero memo lines -->
+  <g filter="url(#shadowFront)">
+    <rect x="148" y="112" width="216" height="246" rx="32" fill="url(#cardFront)" />
+    <!-- Subtle 1px top inner specular highlight -->
+    <rect x="148.75" y="112.75" width="214.5" height="244.5" rx="31.25" stroke="url(#specularFront)" stroke-width="1.5" />
+  </g>
+
+  <!-- Signature warm terracotta-to-amber bookmark ribbon notched cleanly at top-right -->
+  <g clip-path="url(#frontCardClip)">
+    <g filter="url(#shadowRibbon)">
+      <path
+        d="M284 112H330V218.5C330 220.8 327.4 222.1 325.5 220.8L308.8 208.3C307.7 207.5 306.3 207.5 305.2 208.3L288.5 220.8C286.6 222.1 284 220.8 284 218.5V112Z"
+        fill="url(#ribbonGrad)"
+      />
+      <path
+        d="M284 112H330V146H284V112Z"
+        fill="url(#ribbonSheen)"
+      />
+      <line x1="284" y1="112.75" x2="330" y2="112.75" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.web.goodscroll.twa",
+      "sha256_cert_fingerprints": [
+        "D6:C2:02:3A:0E:66:05:FA:BC:24:58:90:1D:5A:E7:23:02:9D:BE:BB:D5:31:45:E8:EF:BD:51:36:21:20:0F:EC"
+      ]
+    }
+  }
+]
