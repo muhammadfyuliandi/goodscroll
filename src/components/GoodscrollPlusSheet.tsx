@@ -45,6 +45,7 @@ export function GoodscrollPlusSheet({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-6 bg-black/55 backdrop-blur-[5px]"
+      style={{ paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"

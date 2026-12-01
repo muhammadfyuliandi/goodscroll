@@ -254,7 +254,7 @@ export function AddToLibrarySheet({
     >
       <div
         className="add-library-sheet animate-folio-sheet w-full max-w-[540px] max-h-[85dvh] h-[85dvh] sm:h-[76dvh] rounded-t-[28px] sm:rounded-[28px] flex flex-col overflow-hidden"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Centered Drag Handle (36px x 4px) */}

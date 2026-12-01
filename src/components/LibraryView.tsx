@@ -86,7 +86,10 @@ export function LibraryView({
   return (
     <main
       className="min-h-dvh w-full pb-20 px-5 sm:px-8 relative z-10"
-      style={{ paddingTop: 'calc(max(14px, env(safe-area-inset-top)) + 68px)' }}
+      style={{
+        paddingTop: 'calc(max(14px, calc(env(safe-area-inset-top, 0px) + 6px)) + 68px)',
+        paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))',
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);

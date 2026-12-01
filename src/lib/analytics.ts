@@ -8,6 +8,22 @@ function getPostHogKey(): string | undefined {
   return import.meta.env.VITE_POSTHOG_KEY || undefined;
 }
 
+export function isStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const mediaMatch = window.matchMedia?.('(display-mode: standalone)')?.matches === true;
+  const iosStandalone =
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return mediaMatch || iosStandalone;
+}
+
+export function isIOSDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isClassicIOS = /iPad|iPhone|iPod/i.test(ua);
+  const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  return isClassicIOS || isIPadOS;
+}
+
 export function initAnalytics(): boolean {
   if (initialized) return true;
   const key = getPostHogKey();

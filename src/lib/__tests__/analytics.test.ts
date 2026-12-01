@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import posthog from 'posthog-js';
 import {
   initAnalytics,
+  isStandaloneMode,
   resetAnalyticsForTests,
   trackAppOpened,
   trackCardSettled,
@@ -48,5 +49,31 @@ describe('analytics', () => {
     expect(posthog.init).toHaveBeenCalledTimes(1);
     expect(posthog.capture).toHaveBeenCalledTimes(1);
     expect(posthog.capture).toHaveBeenCalledWith('session_5_cards', undefined);
+  });
+
+  it('detects standalone mode via matchMedia or iOS navigator.standalone', () => {
+    const originalWindow = globalThis.window;
+
+    try {
+      vi.stubGlobal('window', {
+        matchMedia: () => ({ matches: false }),
+        navigator: { standalone: false },
+      });
+      expect(isStandaloneMode()).toBe(false);
+
+      vi.stubGlobal('window', {
+        matchMedia: () => ({ matches: true }),
+        navigator: { standalone: false },
+      });
+      expect(isStandaloneMode()).toBe(true);
+
+      vi.stubGlobal('window', {
+        matchMedia: () => ({ matches: false }),
+        navigator: { standalone: true },
+      });
+      expect(isStandaloneMode()).toBe(true);
+    } finally {
+      vi.stubGlobal('window', originalWindow);
+    }
   });
 });

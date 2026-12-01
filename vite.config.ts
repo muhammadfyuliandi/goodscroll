@@ -18,6 +18,7 @@ export default defineConfig({
       includeAssets: [
         'favicon-v2.svg',
         'goodscroll-icon-v2.svg',
+        'apple-touch-icon.png',
         'apple-touch-icon-v2.png',
         'icon-192-v2.png',
         'icon-512-v2.png',

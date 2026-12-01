@@ -35,7 +35,7 @@ export function GlassTopBar({
           : 'pointer-events-none'
       } ${shouldShow ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2.5'}`}
       style={{
-        paddingTop: 'max(14px, env(safe-area-inset-top))',
+        paddingTop: 'max(14px, calc(env(safe-area-inset-top, 0px) + 6px))',
         ...(isScrollPage
           ? {
               backgroundColor: 'var(--header-solid-bg)',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { FREE_IMPORT_LIMIT, useGoodscrollStore } from '@/hooks/useGoodscrollStore';
-import { trackAppOpened } from '@/lib/analytics';
+import { isStandaloneMode, trackAppOpened } from '@/lib/analytics';
 import { GlassTopBar } from '@/components/GlassTopBar';
 import { VerticalReel } from '@/components/VerticalReel';
 import { StoryCardView } from '@/components/StoryCardView';
@@ -70,12 +70,8 @@ export function App() {
   } = useGoodscrollStore();
 
   useEffect(() => {
-    const isStandalone =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
-        (window.navigator as { standalone?: boolean }).standalone === true);
     trackAppOpened({
-      is_standalone: isStandalone,
+      is_standalone: isStandaloneMode(),
       theme: settings.theme,
     });
     // Fire once on initial mount
@@ -129,17 +125,20 @@ export function App() {
   return (
     <div
       className={`w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative ${
-        viewMode === 'read' ? 'h-dvh h-[100svh] overflow-hidden' : 'min-h-dvh'
+        viewMode === 'read' ? 'h-[100svh] h-dvh overflow-hidden' : 'min-h-dvh'
       }`}
     >
       {/* Ultra-subtle tactile paper grain on Warm Paper & Sepia */}
       <div className="folio-paper-grain" aria-hidden="true" />
 
-      {/* 2px Daily-Goal Progress Hairline pinned flush to top edge of Read viewport */}
+      {/* 2px Daily-Goal Progress Hairline pinned below iOS safe-area top edge */}
       {viewMode === 'read' && (
         <div
-          className="fixed top-0 inset-x-0 h-[2px] z-40 pointer-events-none"
-          style={{ backgroundColor: 'var(--ritual-track-bg)' }}
+          className="fixed inset-x-0 h-[2px] z-40 pointer-events-none"
+          style={{
+            top: 'env(safe-area-inset-top, 0px)',
+            backgroundColor: 'var(--ritual-track-bg)',
+          }}
           aria-label={`Daily reading goal ${Math.round(dailyProgressPercent)}%`}
         >
           <div
@@ -165,7 +164,7 @@ export function App() {
       {dailyCompleteToast && (
         <div
           className="fixed left-1/2 -translate-x-1/2 z-40 animate-folio-sheet pointer-events-none px-4 flex justify-center"
-          style={{ top: 'calc(max(14px, env(safe-area-inset-top)) + 50px)' }}
+          style={{ top: 'calc(max(14px, calc(env(safe-area-inset-top, 0px) + 6px)) + 50px)' }}
           role="status"
           aria-live="polite"
         >

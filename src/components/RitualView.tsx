@@ -1,10 +1,14 @@
-import { ArrowRight, Share2, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Share2, ShieldCheck, X } from 'lucide-react';
 import type { ReadingTheme, RitualState } from '@/types/folio';
 import {
   build90DayHeatmap,
   computeWeeklyReclaimed,
   type StreakComputation,
 } from '@/data/ritualEngine';
+import { isIOSDevice, isStandaloneMode } from '@/lib/analytics';
+
+const IOS_INSTALL_TIP_DISMISSED_KEY = 'goodscroll:iosInstallTipDismissed';
 
 interface RitualViewProps {
   ritual: RitualState;
@@ -44,6 +48,24 @@ export function RitualView({
   const isOled = theme === 'oled';
   const palette = isOled ? INTENSITY_COLORS_DARK : INTENSITY_COLORS_LIGHT;
 
+  const [showIosInstallTip, setShowIosInstallTip] = useState<boolean>(() => {
+    if (!isIOSDevice() || isStandaloneMode()) return false;
+    try {
+      return localStorage.getItem(IOS_INSTALL_TIP_DISMISSED_KEY) !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const dismissIosInstallTip = () => {
+    setShowIosInstallTip(false);
+    try {
+      localStorage.setItem(IOS_INSTALL_TIP_DISMISSED_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const heatmap = build90DayHeatmap(ritual.dailyCounts, ritual.dailyGoal);
   const weekly = computeWeeklyReclaimed(ritual.dailyCounts, ritual.dailyMinutes);
   const progressRatio = Math.min(1, summary.todayCount / Math.max(1, ritual.dailyGoal));
@@ -61,8 +83,11 @@ export function RitualView({
 
   return (
     <main
-      className="min-h-dvh w-full pb-20 px-5 sm:px-8 relative z-10"
-      style={{ paddingTop: 'calc(max(14px, env(safe-area-inset-top)) + 68px)' }}
+      className="min-h-dvh w-full px-5 sm:px-8 relative z-10"
+      style={{
+        paddingTop: 'calc(max(14px, calc(env(safe-area-inset-top, 0px) + 6px)) + 68px)',
+        paddingBottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+      }}
     >
       <div className="max-w-[540px] mx-auto space-y-7 pt-2">
         {/* Header */}
@@ -268,6 +293,28 @@ export function RitualView({
             <span>{primaryCtaLabel}</span>
             <ArrowRight className="w-4 h-4" strokeWidth={2.1} />
           </button>
+
+          {showIosInstallTip && (
+            <div
+              className="mt-4 rounded-[14px] px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                border: '1px solid var(--hairline)',
+              }}
+            >
+              <p className="font-ui text-[12.5px] leading-snug text-[var(--ink-secondary)]">
+                Tip: Tap Share → Add to Home Screen for full-screen, offline reading.
+              </p>
+              <button
+                type="button"
+                onClick={dismissIosInstallTip}
+                aria-label="Dismiss Home Screen tip"
+                className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {import.meta.env.VITE_FEEDBACK_URL && (
             <div className="pt-4 text-center">

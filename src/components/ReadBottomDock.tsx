@@ -52,7 +52,7 @@ export function ReadBottomDock({
       {/* Rock-solid fixed floating book dock outside the scroll-snap items */}
       <div
         className="fixed inset-x-3 sm:inset-x-6 z-30 flex justify-center pointer-events-none"
-        style={{ bottom: 'calc(16px + env(safe-area-inset-bottom))' }}
+        style={{ bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }}
       >
         <div
           className="flow-dock-surface pointer-events-auto relative overflow-hidden w-full max-w-[520px] rounded-[26px] p-2 flex items-center justify-between gap-1.5"
