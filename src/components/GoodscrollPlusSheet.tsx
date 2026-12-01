@@ -1,9 +1,15 @@
-import { useState } from 'react';
-import { Check, Cloud, FileUp, Share2, Sparkles, X } from 'lucide-react';
-import { trackGoodscrollEvent } from '@/services/analytics';
+import { useEffect, useState } from 'react';
+import { Cloud, FileUp, Heart, Sparkles, X } from 'lucide-react';
+import {
+  isRunningInTWA,
+  trackCheckoutClicked,
+  trackPaywallViewed,
+  type PaywallTrigger,
+} from '@/lib/analytics';
 
 interface GoodscrollPlusSheetProps {
   open: boolean;
+  trigger: PaywallTrigger;
   importedCount: number;
   freeLimit: number;
   onOpenPrivacy: () => void;
@@ -11,35 +17,35 @@ interface GoodscrollPlusSheetProps {
   onClose: () => void;
 }
 
-const CHECKOUT_ANNUAL = import.meta.env.VITE_GOODSCROLL_PLUS_ANNUAL_URL as string | undefined;
-const CHECKOUT_MONTHLY = import.meta.env.VITE_GOODSCROLL_PLUS_MONTHLY_URL as string | undefined;
-
 export function GoodscrollPlusSheet({
   open,
+  trigger,
   importedCount,
   freeLimit,
   onOpenPrivacy,
   onOpenTerms,
   onClose,
 }: GoodscrollPlusSheetProps) {
-  const [plan, setPlan] = useState<'annual' | 'monthly'>('annual');
-  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+  const [checkoutNoticeVisible, setCheckoutNoticeVisible] = useState(false);
+  const inTWA = isRunningInTWA();
 
-  if (!open) return null;
-
-  const handleCheckout = () => {
-    trackGoodscrollEvent('checkout_clicked', {
-      plan,
-      price: plan === 'annual' ? 39.99 : 4.99,
-    });
-
-    const url = plan === 'annual' ? CHECKOUT_ANNUAL : CHECKOUT_MONTHLY;
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
+  useEffect(() => {
+    if (!open || inTWA) {
+      setCheckoutNoticeVisible(false);
       return;
     }
+    trackPaywallViewed({ trigger });
+  }, [open, trigger, inTWA]);
 
-    setCheckoutNotice('Checkout opens soon — your starter books and ritual stats remain free.');
+  if (!open || inTWA) return null;
+
+  const handleCheckout = () => {
+    trackCheckoutClicked({
+      plan: 'lifetime',
+      price_usd: 12,
+      checkout_enabled: false,
+    });
+    setCheckoutNoticeVisible(true);
   };
 
   return (
@@ -77,116 +83,35 @@ export function GoodscrollPlusSheet({
             Your entire library, in calm daily flow.
           </h2>
           <p className="font-ui text-[13.5px] leading-relaxed text-[var(--ink-secondary)]">
-            Unlock unlimited personal uploads, seamless cloud sync, and editorial sharing cards.
+            Pay once, own it forever. No subscriptions.
           </p>
         </div>
 
-        {/* Apple StoreKit Dual Selectable Plan Cards */}
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          {/* Annual Plan Card (Featured) */}
-          <button
-            type="button"
-            onClick={() => {
-              setPlan('annual');
-              setCheckoutNotice(null);
-            }}
-            aria-pressed={plan === 'annual'}
-            className="relative rounded-[20px] p-3.5 text-left flex flex-col justify-between gap-3 transition-all duration-200 cursor-pointer"
-            style={{
-              backgroundColor: plan === 'annual' ? 'var(--bg-surface)' : 'var(--bg-elevated)',
-              border:
-                plan === 'annual'
-                  ? '2px solid #D97745'
-                  : '1.5px solid var(--hairline)',
-              boxShadow:
-                plan === 'annual'
-                  ? '0 10px 28px rgba(217, 119, 69, 0.16)'
-                  : undefined,
-            }}
-          >
-            <span className="inline-block self-start px-2 py-0.5 rounded-full font-ui text-[9.5px] font-semibold tracking-[0.1em] uppercase bg-[#D97745] text-white">
-              Save 33%
-            </span>
+        {/* Single Lifetime Offer Card */}
+        <div
+          className="relative rounded-[22px] p-4 flex flex-col gap-2.5"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '2px solid #D97745',
+            boxShadow: '0 10px 28px rgba(217, 119, 69, 0.16)',
+          }}
+        >
+          <span className="inline-block self-start px-2.5 py-0.5 rounded-full font-ui text-[10px] font-semibold tracking-[0.12em] uppercase bg-[#D97745] text-white">
+            ONE-TIME · LIFETIME ACCESS
+          </span>
 
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-between">
-                <span className="font-ui text-[13px] font-semibold text-[var(--ink-primary)]">
-                  Annual
-                </span>
-                <span
-                  className="w-4 h-4 rounded-full flex items-center justify-center"
-                  style={{
-                    backgroundColor: plan === 'annual' ? '#D97745' : 'transparent',
-                    border: plan === 'annual' ? 'none' : '1.5px solid var(--ink-muted)',
-                  }}
-                >
-                  {plan === 'annual' && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
-                </span>
-              </div>
-              <p className="font-editorial text-[24px] leading-tight font-medium text-[var(--ink-primary)]">
-                $3.33
-                <span className="font-ui text-[11.5px] font-normal text-[var(--ink-secondary)]">
-                  /mo
-                </span>
-              </p>
-              <p className="font-ui text-[11px] leading-snug text-[var(--ink-secondary)]">
-                $39.99/yr · 7-day free trial
-              </p>
-            </div>
-          </button>
+          <div className="flex items-baseline gap-2 pt-0.5">
+            <p className="font-editorial text-[34px] leading-none font-medium text-[var(--ink-primary)]">
+              $12
+            </p>
+          </div>
 
-          {/* Monthly Plan Card */}
-          <button
-            type="button"
-            onClick={() => {
-              setPlan('monthly');
-              setCheckoutNotice(null);
-            }}
-            aria-pressed={plan === 'monthly'}
-            className="relative rounded-[20px] p-3.5 text-left flex flex-col justify-between gap-3 transition-all duration-200 cursor-pointer"
-            style={{
-              backgroundColor: plan === 'monthly' ? 'var(--bg-surface)' : 'var(--bg-elevated)',
-              border:
-                plan === 'monthly'
-                  ? '2px solid var(--ink-primary)'
-                  : '1.5px solid var(--hairline)',
-            }}
-          >
-            <span className="inline-block self-start px-2 py-0.5 rounded-full font-ui text-[9.5px] font-medium tracking-[0.08em] uppercase text-[var(--ink-muted)]" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-              Flexible
-            </span>
-
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-between">
-                <span className="font-ui text-[13px] font-semibold text-[var(--ink-primary)]">
-                  Monthly
-                </span>
-                <span
-                  className="w-4 h-4 rounded-full flex items-center justify-center"
-                  style={{
-                    backgroundColor: plan === 'monthly' ? 'var(--ink-primary)' : 'transparent',
-                    border: plan === 'monthly' ? 'none' : '1.5px solid var(--ink-muted)',
-                  }}
-                >
-                  {plan === 'monthly' && (
-                    <Check className="w-2.5 h-2.5 text-[var(--bg-canvas)]" strokeWidth={3} />
-                  )}
-                </span>
-              </div>
-              <p className="font-editorial text-[24px] leading-tight font-medium text-[var(--ink-primary)]">
-                $4.99
-                <span className="font-ui text-[11.5px] font-normal text-[var(--ink-secondary)]">
-                  /mo
-                </span>
-              </p>
-              <p className="font-ui text-[11px] leading-snug text-[var(--ink-secondary)]">
-                Billed monthly · Cancel anytime
-              </p>
-            </div>
-          </button>
+          <p className="font-ui text-[12px] leading-snug text-[var(--ink-secondary)]">
+            Pay once · Yours forever · All future updates included
+          </p>
         </div>
 
-        {/* Pro Benefits */}
+        {/* Benefits */}
         <ul className="space-y-2.5 pt-0.5">
           {[
             {
@@ -200,9 +125,9 @@ export function GoodscrollPlusSheet({
               sub: 'Keep your reading position, highlights, and 90-day streak everywhere',
             },
             {
-              icon: Share2,
-              title: 'Editorial Share Studio',
-              sub: 'Retina Story cards for quotes, reading progress, and weekly rituals',
+              icon: Heart,
+              title: 'Support indie development',
+              sub: 'Unlock all upcoming themes and features with zero recurring fees',
             },
           ].map((perk) => (
             <li key={perk.title} className="flex items-start gap-3">
@@ -224,7 +149,7 @@ export function GoodscrollPlusSheet({
           ))}
         </ul>
 
-        {/* Clean Production Checkout CTA */}
+        {/* Fake-Door Lifetime Checkout CTA */}
         <div className="space-y-2.5 pt-1">
           <button
             type="button"
@@ -235,19 +160,24 @@ export function GoodscrollPlusSheet({
               color: 'var(--cta-ink)',
             }}
           >
-            {plan === 'annual'
-              ? 'Continue to Checkout · $39.99/yr'
-              : 'Continue to Checkout · $4.99/mo'}
+            Unlock Goodscroll+ · $12 once
           </button>
 
-          {checkoutNotice && (
-            <p className="font-ui text-[12px] text-center text-[var(--ink-secondary)]">
-              {checkoutNotice}
+          {checkoutNoticeVisible && (
+            <p
+              className="rounded-[14px] px-3.5 py-2.5 font-ui text-[12px] leading-snug text-center text-[var(--ink-primary)]"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                border: '1px solid rgba(217, 119, 69, 0.35)',
+              }}
+              role="status"
+            >
+              Early access checkout opens soon — your starter books, share cards, and ritual stats remain free.
             </p>
           )}
 
           <div className="flex items-center justify-center gap-3 font-ui text-[11px] text-[var(--ink-muted)] pt-0.5">
-            <span>Cancel anytime</span>
+            <span>One-time payment</span>
             <span>·</span>
             <button
               type="button"

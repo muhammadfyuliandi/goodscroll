@@ -37,6 +37,7 @@ export function App() {
     isAppearanceOpen,
     isChaptersOpen,
     isPlusOpen,
+    plusTrigger,
     isAddLibraryOpen,
     shareRequest,
     importBanner,
@@ -49,6 +50,7 @@ export function App() {
     setIsAppearanceOpen,
     setIsChaptersOpen,
     setIsPlusOpen,
+    openPlus,
     setIsAddLibraryOpen,
     setShareRequest,
     updateSettings,
@@ -311,7 +313,7 @@ export function App() {
           onSignInGoogle={() => void signInGoogle()}
           onSignOutGoogle={() => void signOutGoogle()}
           onShareBook={openShareStudio}
-          onOpenPlus={() => setIsPlusOpen(true)}
+          onOpenPlus={() => openPlus('menu')}
           onOpenAbout={() => navigateRoute('/about', 'about')}
           onOpenPrivacy={() => navigateRoute('/privacy', 'privacy')}
           onOpenTerms={() => navigateRoute('/terms', 'terms')}
@@ -358,6 +360,7 @@ export function App() {
 
       <GoodscrollPlusSheet
         open={isPlusOpen}
+        trigger={plusTrigger}
         importedCount={importedBooksCount}
         freeLimit={FREE_IMPORT_LIMIT}
         onOpenPrivacy={() => navigateRoute('/privacy', 'privacy')}
@@ -374,7 +377,7 @@ export function App() {
         onAddClassic={importGutendexBook}
         onUploadFile={importBookFile}
         onPasteText={importPastedText}
-        onOpenPlus={() => setIsPlusOpen(true)}
+        onOpenPlus={() => openPlus('upload_limit')}
       />
     </div>
   );

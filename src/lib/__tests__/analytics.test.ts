@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import posthog from 'posthog-js';
 import {
   initAnalytics,
+  isRunningInTWA,
   isStandaloneMode,
   resetAnalyticsForTests,
   trackAppOpened,
   trackCardSettled,
+  trackCheckoutClicked,
+  trackPaywallViewed,
 } from '@/lib/analytics';
 
 vi.mock('posthog-js', () => ({
@@ -74,6 +77,57 @@ describe('analytics', () => {
       expect(isStandaloneMode()).toBe(true);
     } finally {
       vi.stubGlobal('window', originalWindow);
+    }
+  });
+
+  it('tracks paywall_viewed and checkout_clicked demand events', () => {
+    vi.stubEnv('VITE_POSTHOG_KEY', 'phc_test_key');
+
+    trackPaywallViewed({ trigger: 'upload_limit' });
+    trackCheckoutClicked({ plan: 'lifetime', price_usd: 12, checkout_enabled: false });
+
+    expect(posthog.capture).toHaveBeenCalledWith('paywall_viewed', { trigger: 'upload_limit' });
+    expect(posthog.capture).toHaveBeenCalledWith('checkout_clicked', {
+      plan: 'lifetime',
+      price_usd: 12,
+      checkout_enabled: false,
+    });
+  });
+
+  it('detects Android TWA via document.referrer or ?source=twa persisted in sessionStorage', () => {
+    const originalWindow = globalThis.window;
+    const originalDocument = globalThis.document;
+    const originalSessionStorage = globalThis.sessionStorage;
+
+    const store = new Map<string, string>();
+    const mockSessionStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+
+    try {
+      vi.stubGlobal('sessionStorage', mockSessionStorage);
+      vi.stubGlobal('window', { location: { search: '' } });
+      vi.stubGlobal('document', { referrer: '' });
+      expect(isRunningInTWA()).toBe(false);
+
+      vi.stubGlobal('window', { location: { search: '?source=twa' } });
+      expect(isRunningInTWA()).toBe(true);
+
+      // Persists across route changes without query param
+      vi.stubGlobal('window', { location: { search: '' } });
+      expect(isRunningInTWA()).toBe(true);
+
+      // Detects android-app:// referrer on fresh session
+      store.clear();
+      vi.stubGlobal('document', { referrer: 'android-app://eu.goodscroll.twa' });
+      expect(isRunningInTWA()).toBe(true);
+    } finally {
+      vi.stubGlobal('window', originalWindow);
+      vi.stubGlobal('document', originalDocument);
+      vi.stubGlobal('sessionStorage', originalSessionStorage);
     }
   });
 });

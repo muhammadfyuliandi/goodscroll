@@ -17,6 +17,7 @@ import {
 import { generateBookPalette } from '@/engine/palette';
 import { countWords } from '@/engine/cardPacer';
 import { MAX_UPLOAD_BYTES } from '@/engine/compiler';
+import { isRunningInTWA } from '@/lib/analytics';
 
 type SheetTab = 'classics' | 'upload' | 'paste';
 
@@ -558,7 +559,7 @@ export function AddToLibrarySheet({
               <span>
                 {importedCount} of {freeLimit} personal uploads used
               </span>
-              {importedCount >= freeLimit && (
+              {importedCount >= freeLimit && !isRunningInTWA() && (
                 <button
                   type="button"
                   onClick={() => {

@@ -16,6 +16,38 @@ export function isStandaloneMode(): boolean {
   return mediaMatch || iosStandalone;
 }
 
+export type PaywallTrigger = 'upload_limit' | 'cloud_sync' | 'menu';
+
+const TWA_SESSION_KEY = 'goodscroll:twa';
+
+export function isRunningInTWA(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('source') === 'twa') {
+      sessionStorage.setItem(TWA_SESSION_KEY, 'true');
+      return true;
+    }
+    if (sessionStorage.getItem(TWA_SESSION_KEY) === 'true') {
+      return true;
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+
+  if (typeof document !== 'undefined' && document.referrer.includes('android-app://')) {
+    try {
+      sessionStorage.setItem(TWA_SESSION_KEY, 'true');
+    } catch {
+      // Ignore
+    }
+    return true;
+  }
+
+  return false;
+}
+
 export function isIOSDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -83,6 +115,18 @@ export function trackHighlightSaved(): void {
 
 export function trackUploadLimitHit(): void {
   safeCapture('upload_limit_hit');
+}
+
+export function trackPaywallViewed(props: { trigger: PaywallTrigger }): void {
+  safeCapture('paywall_viewed', props);
+}
+
+export function trackCheckoutClicked(props: {
+  plan: 'lifetime';
+  price_usd: number;
+  checkout_enabled: boolean;
+}): void {
+  safeCapture('checkout_clicked', props);
 }
 
 export function resetAnalyticsForTests(): void {

@@ -21,6 +21,7 @@ import type { ImportBanner } from '@/hooks/useGoodscrollStore';
 import type { GoodscrollUserProfile } from '@/services/firebaseSync';
 import type { ShareCardMode } from '@/utils/shareCardRenderer';
 import { BookCover } from '@/components/BookCover';
+import { isRunningInTWA } from '@/lib/analytics';
 
 interface LibraryViewProps {
   books: CompiledBook[];
@@ -114,18 +115,20 @@ export function LibraryView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenPlus}
-              className="h-10 px-3.5 rounded-full font-ui text-[13px] font-medium flex items-center gap-1.5 transition-transform active:scale-96 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#D97745]" />
-              <span>Goodscroll+ · {importedCount}/{freeLimit}</span>
-            </button>
+            {!isRunningInTWA() && (
+              <button
+                type="button"
+                onClick={onOpenPlus}
+                className="h-10 px-3.5 rounded-full font-ui text-[13px] font-medium flex items-center gap-1.5 transition-transform active:scale-96 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--ink-primary)',
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#D97745]" />
+                <span>Goodscroll+ · {importedCount}/{freeLimit}</span>
+              </button>
+            )}
 
             <button
               type="button"

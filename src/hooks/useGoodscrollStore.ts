@@ -13,11 +13,13 @@ import type { ShareCardMode } from '@/utils/shareCardRenderer';
 import { goodscrollStorage } from '@/data/repositories';
 import { getStarterBooks } from '@/data/starterManuscripts';
 import {
+  isRunningInTWA,
   trackBookAdded,
   trackCardSettled,
   trackDailyGoalCompleted,
   trackHighlightSaved,
   trackUploadLimitHit,
+  type PaywallTrigger,
 } from '@/lib/analytics';
 import {
   computeForgivingStreak,
@@ -271,7 +273,14 @@ export function useGoodscrollStore() {
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [isChaptersOpen, setIsChaptersOpen] = useState(false);
   const [isPlusOpen, setIsPlusOpen] = useState(false);
+  const [plusTrigger, setPlusTrigger] = useState<PaywallTrigger>('menu');
   const [isAddLibraryOpen, setIsAddLibraryOpen] = useState(false);
+
+  const openPlus = useCallback((trigger: PaywallTrigger) => {
+    if (isRunningInTWA()) return;
+    setPlusTrigger(trigger);
+    setIsPlusOpen(true);
+  }, []);
   const [shareRequest, setShareRequest] = useState<ShareStudioRequest | null>(null);
   const [importBanner, setImportBanner] = useState<ImportBanner | null>(null);
 
@@ -859,8 +868,11 @@ export function useGoodscrollStore() {
     async (file: File): Promise<boolean> => {
       if (importedBooksCount >= FREE_IMPORT_LIMIT) {
         trackUploadLimitHit();
+        if (isRunningInTWA()) {
+          throw new Error(`Free tier includes ${FREE_IMPORT_LIMIT} personal uploads.`);
+        }
         setIsAddLibraryOpen(false);
-        setIsPlusOpen(true);
+        openPlus('upload_limit');
         return false;
       }
 
@@ -895,7 +907,7 @@ export function useGoodscrollStore() {
         throw new Error(msg);
       }
     },
-    [importedBooksCount, saveBookAndJumpToRead]
+    [importedBooksCount, openPlus, saveBookAndJumpToRead]
   );
 
   const importGutendexBook = useCallback(
@@ -1035,6 +1047,7 @@ export function useGoodscrollStore() {
     isAppearanceOpen,
     isChaptersOpen,
     isPlusOpen,
+    plusTrigger,
     isAddLibraryOpen,
     shareRequest,
     importBanner,
@@ -1047,6 +1060,7 @@ export function useGoodscrollStore() {
     setIsAppearanceOpen,
     setIsChaptersOpen,
     setIsPlusOpen,
+    openPlus,
     setIsAddLibraryOpen,
     setShareRequest,
     updateSettings,
