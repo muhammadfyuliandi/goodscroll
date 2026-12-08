@@ -1,8 +1,10 @@
 import type { CompileResult, ParsedManuscript, RawChapter } from '@/types/folio';
 import { compileManuscript } from '@/engine/compiler';
 import {
+  extractWikisourceChaptersFromHtml,
   extractWikisourceLinkedSubworks,
   extractWikisourceParagraphs,
+  fetchWikisourcePageHtml,
 } from '@/services/classicCatalog';
 
 export type GutendexCategory = 'popular' | 'philosophy' | 'fiction' | 'mystery' | 'scifi';
@@ -28,9 +30,9 @@ export interface GutendexBook {
   genre: string;
   coverUrl?: string;
   downloadCount: number;
-  /** Verified Wikisource chapter pages for CORS-clean 1-tap downloads */
+  /** Verified Wikisource pages for single-page stories/essays */
   wikisourcePages?: Array<{ chapterTitle: string; page: string; partTitle?: string }>;
-  /** Root Wikisource page title for live-searched works */
+  /** Root Wikisource page title for multi-chapter auto-discovery & live-searched works */
   wikisourceRootPage?: string;
   categories?: GutendexCategory[];
 }
@@ -44,11 +46,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Philosophy',
     downloadCount: 98000,
     categories: ['popular', 'philosophy'],
-    wikisourcePages: [
-      { chapterTitle: 'I — Laying Plans', page: 'The_Art_of_War_(Sun)/Section_I' },
-      { chapterTitle: 'II — Waging War', page: 'The_Art_of_War_(Sun)/Section_II' },
-      { chapterTitle: 'III — Attack by Stratagem', page: 'The_Art_of_War_(Sun)/Section_III' },
-    ],
+    wikisourceRootPage: 'The_Art_of_War_(Sun)',
   },
   {
     id: 1002,
@@ -58,11 +56,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Fiction',
     downloadCount: 94000,
     categories: ['popular', 'fiction'],
-    wikisourcePages: [
-      { chapterTitle: 'Chapter I', page: 'The_Great_Gatsby_(1953)/Chapter_1' },
-      { chapterTitle: 'Chapter II', page: 'The_Great_Gatsby_(1953)/Chapter_2' },
-      { chapterTitle: 'Chapter III', page: 'The_Great_Gatsby_(1953)/Chapter_3' },
-    ],
+    wikisourceRootPage: 'The_Great_Gatsby_(1953)',
   },
   {
     id: 1003,
@@ -72,12 +66,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Fiction',
     downloadCount: 92000,
     categories: ['popular', 'fiction'],
-    wikisourcePages: [
-      { chapterTitle: 'Chapter I', page: 'Pride_and_Prejudice_(1817)/Chapter_1' },
-      { chapterTitle: 'Chapter II', page: 'Pride_and_Prejudice_(1817)/Chapter_2' },
-      { chapterTitle: 'Chapter III', page: 'Pride_and_Prejudice_(1817)/Chapter_3' },
-      { chapterTitle: 'Chapter IV', page: 'Pride_and_Prejudice_(1817)/Chapter_4' },
-    ],
+    wikisourceRootPage: 'Pride_and_Prejudice_(1817)',
   },
   {
     id: 1004,
@@ -87,11 +76,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Philosophy',
     downloadCount: 88000,
     categories: ['popular', 'philosophy'],
-    wikisourcePages: [
-      { chapterTitle: 'Chapter I — Principalities', page: 'The_Prince_(Marriott)/Chapter_1' },
-      { chapterTitle: 'Chapter II — Hereditary Principalities', page: 'The_Prince_(Marriott)/Chapter_2' },
-      { chapterTitle: 'Chapter III — Mixed Principalities', page: 'The_Prince_(Marriott)/Chapter_3' },
-    ],
+    wikisourceRootPage: 'The_Prince_(Marriott)',
   },
   {
     id: 1005,
@@ -101,23 +86,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Sci-Fi',
     downloadCount: 85000,
     categories: ['popular', 'scifi'],
-    wikisourcePages: [
-      {
-        partTitle: 'Book I — The Coming of the Martians',
-        chapterTitle: 'Chapter I — The Eve of the War',
-        page: 'The_War_of_the_Worlds_(1898)/Book_1/Chapter_1',
-      },
-      {
-        partTitle: 'Book I — The Coming of the Martians',
-        chapterTitle: 'Chapter II — The Falling Star',
-        page: 'The_War_of_the_Worlds_(1898)/Book_1/Chapter_2',
-      },
-      {
-        partTitle: 'Book I — The Coming of the Martians',
-        chapterTitle: 'Chapter III — On Horsell Common',
-        page: 'The_War_of_the_Worlds_(1898)/Book_1/Chapter_3',
-      },
-    ],
+    wikisourceRootPage: 'The_War_of_the_Worlds_(1898)',
   },
   {
     id: 1006,
@@ -127,11 +96,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Mystery',
     downloadCount: 82000,
     categories: ['popular', 'mystery'],
-    wikisourcePages: [
-      { chapterTitle: 'Chapter I — The Science of Deduction', page: 'The_Sign_of_Four/Chapter_1' },
-      { chapterTitle: 'Chapter II — The Statement of the Case', page: 'The_Sign_of_Four/Chapter_2' },
-      { chapterTitle: 'Chapter III — In Quest of a Solution', page: 'The_Sign_of_Four/Chapter_3' },
-    ],
+    wikisourceRootPage: 'The_Sign_of_the_Four',
   },
   {
     id: 1007,
@@ -153,13 +118,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Philosophy',
     downloadCount: 77000,
     categories: ['philosophy', 'popular'],
-    wikisourcePages: [
-      { chapterTitle: 'Economy', page: 'Walden_(1854)_Thoreau/Economy' },
-      {
-        chapterTitle: 'Where I Lived, and What I Lived For',
-        page: 'Walden_(1854)_Thoreau/Where_I_Lived,_and_What_I_Lived_For',
-      },
-    ],
+    wikisourceRootPage: 'Walden_(1854)_Thoreau',
   },
   {
     id: 1009,
@@ -169,20 +128,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Fiction',
     downloadCount: 75000,
     categories: ['popular', 'fiction', 'scifi'],
-    wikisourcePages: [
-      {
-        chapterTitle: 'Chapter I — Down the Rabbit-Hole',
-        page: "Alice's_Adventures_in_Wonderland_(1866)/Chapter_1",
-      },
-      {
-        chapterTitle: 'Chapter II — The Pool of Tears',
-        page: "Alice's_Adventures_in_Wonderland_(1866)/Chapter_2",
-      },
-      {
-        chapterTitle: 'Chapter III — A Caucus-Race',
-        page: "Alice's_Adventures_in_Wonderland_(1866)/Chapter_3",
-      },
-    ],
+    wikisourceRootPage: "Alice's_Adventures_in_Wonderland_(1866)",
   },
   {
     id: 1010,
@@ -192,11 +138,7 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Fiction',
     downloadCount: 74000,
     categories: ['popular', 'fiction', 'scifi'],
-    wikisourcePages: [
-      { chapterTitle: 'Chapter I — The Studio', page: 'The_Picture_of_Dorian_Gray_(1891)/Chapter_1' },
-      { chapterTitle: 'Chapter II — Lord Henry Wotton', page: 'The_Picture_of_Dorian_Gray_(1891)/Chapter_2' },
-      { chapterTitle: 'Chapter III — Origin & Wit', page: 'The_Picture_of_Dorian_Gray_(1891)/Chapter_3' },
-    ],
+    wikisourceRootPage: 'The_Picture_of_Dorian_Gray_(1891)',
   },
   {
     id: 1011,
@@ -273,20 +215,13 @@ const CURATED_CLASSICS: GutendexBook[] = [
     genre: 'Philosophy',
     downloadCount: 99000,
     categories: ['philosophy', 'popular'],
-    wikisourcePages: [
-      {
-        chapterTitle: 'Book II — On the Morning Mind',
-        page: 'The_Meditations_of_the_Emperor_Marcus_Antoninus/Book_2',
-      },
-      {
-        chapterTitle: 'Book IV — The Inner Citadel',
-        page: 'The_Meditations_of_the_Emperor_Marcus_Antoninus/Book_4',
-      },
-    ],
+    wikisourceRootPage: 'The_Meditations_of_the_Emperor_Marcus_Antoninus',
   },
 ];
 
 const WIKISOURCE_API = 'https://en.wikisource.org/w/api.php';
+const MAX_DISCOVERED_CHAPTERS = 30;
+const FETCH_BATCH_SIZE = 3;
 const searchCache = new Map<string, GutendexBook[]>();
 
 interface WikisourceSearchHit {
@@ -301,10 +236,120 @@ function normalizeDisplayTitle(raw: string): string {
     .trim();
 }
 
-function isSkippableSubpage(title: string): boolean {
-  return /\/(?:index|preface|foreword|notes|appendix|glossary|title|cover|contents|illustrations|errata)/i.test(
-    title
+const SKIPPABLE_SUBPAGE_RE =
+  /\/(?:index|preface|foreword|introduction|notes|appendix|glossary|title|cover|contents|illustrations|errata|bibliography|commentary|chronology|genealogical|life|apologies|appreciations|commentators|the text of|sun wu and|dedication|frontispiece)/i;
+
+const CHAPTER_LIKE_SEGMENT_RE =
+  /^(?:chapter|book|section|part|letter|act|canto|volume|prologue|epilogue)\b|^(?:\d+|[ivxlcdm]{1,6})\b/i;
+
+const ROMAN_VALUES: Record<string, number> = {
+  I: 1,
+  V: 5,
+  X: 10,
+  L: 50,
+  C: 100,
+  D: 500,
+  M: 1000,
+};
+
+export function romanToInt(raw: string): number | null {
+  const s = raw.trim().toUpperCase();
+  if (!s || !/^[IVXLCDM]+$/.test(s)) return null;
+  let total = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    const curr = ROMAN_VALUES[s[i]];
+    const next = i + 1 < s.length ? ROMAN_VALUES[s[i + 1]] : 0;
+    if (curr < next) {
+      total -= curr;
+    } else {
+      total += curr;
+    }
+  }
+  return total > 0 ? total : null;
+}
+
+function extractSegmentOrder(segment: string): { kind: number; num: number; text: string } {
+  const clean = segment.replace(/_/g, ' ').trim();
+  if (/^prologue\b/i.test(clean)) return { kind: 0, num: 0, text: clean.toLowerCase() };
+  if (/^epilogue\b/i.test(clean)) return { kind: 2, num: 99999, text: clean.toLowerCase() };
+
+  const arabicMatch = clean.match(/\b(\d+)\b/);
+  if (arabicMatch) {
+    return { kind: 1, num: Number.parseInt(arabicMatch[1], 10), text: clean.toLowerCase() };
+  }
+
+  const romanMatch = clean.match(
+    /(?:^(?:chapter|book|section|part|letter|act|canto|volume)\s+|^)([IVXLCDM]{1,7})\b/i
   );
+  if (romanMatch) {
+    const val = romanToInt(romanMatch[1]);
+    if (val !== null) {
+      return { kind: 1, num: val, text: clean.toLowerCase() };
+    }
+  }
+
+  return { kind: 1, num: Number.MAX_SAFE_INTEGER, text: clean.toLowerCase() };
+}
+
+export function naturalSubpageCompare(a: string, b: string, rootTitle: string): number {
+  const prefix = `${rootTitle.replace(/_/g, ' ')}/`;
+  const relA = a.replace(/_/g, ' ').startsWith(prefix)
+    ? a.replace(/_/g, ' ').slice(prefix.length)
+    : a.replace(/_/g, ' ');
+  const relB = b.replace(/_/g, ' ').startsWith(prefix)
+    ? b.replace(/_/g, ' ').slice(prefix.length)
+    : b.replace(/_/g, ' ');
+
+  const segsA = relA.split('/');
+  const segsB = relB.split('/');
+  const maxLen = Math.max(segsA.length, segsB.length);
+
+  for (let i = 0; i < maxLen; i += 1) {
+    const sa = segsA[i];
+    const sb = segsB[i];
+    if (sa === undefined) return -1;
+    if (sb === undefined) return 1;
+
+    const ka = extractSegmentOrder(sa);
+    const kb = extractSegmentOrder(sb);
+    if (ka.kind !== kb.kind) return ka.kind - kb.kind;
+    if (ka.num !== kb.num) return ka.num - kb.num;
+    const cmp = ka.text.localeCompare(kb.text);
+    if (cmp !== 0) return cmp;
+  }
+
+  return 0;
+}
+
+export function filterAndSortWikisourceSubpages(
+  subpages: string[],
+  rootTitle: string,
+  maxChapters: number = MAX_DISCOVERED_CHAPTERS
+): string[] {
+  const normalizedRoot = rootTitle.replace(/_/g, ' ');
+  const prefix = `${normalizedRoot}/`;
+
+  const cleaned = subpages.filter((title) => !SKIPPABLE_SUBPAGE_RE.test(title));
+
+  // If the book has explicit chapter/book/section subpages, drop stray front/back-matter essays
+  const chapterLike = cleaned.filter((title) => {
+    const rel = title.replace(/_/g, ' ').startsWith(prefix)
+      ? title.replace(/_/g, ' ').slice(prefix.length)
+      : title.replace(/_/g, ' ');
+    const segments = rel.split('/');
+    return segments.some((seg) => CHAPTER_LIKE_SEGMENT_RE.test(seg.trim()));
+  });
+
+  // Drop intermediate container pages (e.g., `Book 1` when `Book 1/Chapter 1` also exists)
+  const pool = chapterLike.length >= 2 ? chapterLike : cleaned;
+  const leafPages = pool.filter((title) => {
+    const withSlash = `${title.replace(/_/g, ' ')}/`;
+    return !pool.some((other) => other.replace(/_/g, ' ').startsWith(withSlash));
+  });
+
+  return [...leafPages]
+    .sort((a, b) => naturalSubpageCompare(a, b, rootTitle))
+    .slice(0, maxChapters);
 }
 
 export async function searchGutendexBooks(
@@ -386,49 +431,11 @@ export async function searchGutendexBooks(
   }
 }
 
-async function fetchWikisourcePageHtml(page: string): Promise<{ html: string; title: string } | null> {
-  const url = `${WIKISOURCE_API}?action=parse&page=${encodeURIComponent(
-    page
-  )}&prop=text&redirects=1&format=json&origin=*`;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 220));
-          continue;
-        }
-        return null;
-      }
-      const textBody = await res.text();
-      if (!textBody.trim().startsWith('{')) {
-        // Rate-limit plain-text response ("You are making too many requests...")
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 320));
-          continue;
-        }
-        return null;
-      }
-      const json = JSON.parse(textBody) as {
-        parse?: { title?: string; text?: { '*'?: string } };
-      };
-      const html = json.parse?.text?.['*'];
-      if (!html) return null;
-      return { html, title: json.parse?.title ?? page };
-    } catch {
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 220));
-      }
-    }
-  }
-  return null;
-}
-
 async function discoverWikisourceSubpages(rootTitle: string): Promise<string[]> {
+  const normalizedRoot = rootTitle.replace(/_/g, ' ');
   const url = `${WIKISOURCE_API}?action=query&list=allpages&apprefix=${encodeURIComponent(
-    `${rootTitle}/`
-  )}&apnamespace=0&aplimit=10&format=json&origin=*`;
+    `${normalizedRoot}/`
+  )}&apnamespace=0&aplimit=100&format=json&origin=*`;
 
   try {
     const res = await fetch(url);
@@ -436,95 +443,144 @@ async function discoverWikisourceSubpages(rootTitle: string): Promise<string[]> 
     const json = (await res.json()) as {
       query?: { allpages?: Array<{ title: string }> };
     };
-    return (json.query?.allpages ?? [])
-      .map((p) => p.title)
-      .filter((t) => !isSkippableSubpage(t))
-      .slice(0, 4);
+    const rawTitles = (json.query?.allpages ?? []).map((p) => p.title);
+    return filterAndSortWikisourceSubpages(rawTitles, normalizedRoot, MAX_DISCOVERED_CHAPTERS);
   } catch {
     return [];
   }
 }
 
-/**
- * Fetches chapters sequentially (avoiding Wikimedia's concurrent `action=parse`
- * burst throttle) and resolves disambiguation / TOC pages automatically.
- */
-export async function fetchAndCompileGutendexBook(book: GutendexBook): Promise<CompileResult> {
-  const chapters: RawChapter[] = [];
+interface ChapterFetchSpec {
+  page: string;
+  chapterTitle: string;
+  partTitle?: string;
+}
 
-  if (book.wikisourcePages && book.wikisourcePages.length > 0) {
-    for (const entry of book.wikisourcePages) {
-      const parsed = await fetchWikisourcePageHtml(entry.page);
-      if (!parsed) continue;
-      const paragraphs = extractWikisourceParagraphs(parsed.html);
-      if (paragraphs.length >= 2) {
-        chapters.push({
+function buildChapterSpecsFromSubpages(subpages: string[], rootTitle: string): ChapterFetchSpec[] {
+  const normalizedRoot = rootTitle.replace(/_/g, ' ');
+  const prefix = `${normalizedRoot}/`;
+
+  return subpages.map((subTitle) => {
+    const displaySub = subTitle.replace(/_/g, ' ');
+    const rel = displaySub.startsWith(prefix) ? displaySub.slice(prefix.length) : displaySub;
+    const segments = rel
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (segments.length >= 2) {
+      return {
+        page: subTitle,
+        partTitle: segments[0],
+        chapterTitle: segments.slice(1).join(' — '),
+      };
+    }
+
+    return {
+      page: subTitle,
+      chapterTitle: segments[0] || displaySub,
+    };
+  });
+}
+
+async function fetchChaptersInBatches(specs: ChapterFetchSpec[]): Promise<RawChapter[]> {
+  const results: Array<RawChapter | null> = new Array(specs.length).fill(null);
+
+  for (let start = 0; start < specs.length; start += FETCH_BATCH_SIZE) {
+    const batch = specs.slice(start, start + FETCH_BATCH_SIZE);
+    const settled = await Promise.all(
+      batch.map(async (entry) => {
+        const parsed = await fetchWikisourcePageHtml(entry.page);
+        if (!parsed) return null;
+        const paragraphs = extractWikisourceParagraphs(parsed.html);
+        if (paragraphs.length < 2) return null;
+        return {
           title: entry.chapterTitle,
           ...(entry.partTitle ? { partTitle: entry.partTitle } : {}),
           paragraphs,
-        });
+        } satisfies RawChapter;
+      })
+    );
+    for (let j = 0; j < settled.length; j += 1) {
+      results[start + j] = settled[j];
+    }
+  }
+
+  return results.filter((ch): ch is RawChapter => ch !== null);
+}
+
+/**
+ * Fetches full multi-chapter books via Wikimedia's CDN-cached REST HTML API
+ * (avoiding `action=parse` burst rate limits) with natural chapter sorting
+ * and automatic disambiguation / single-page section splitting.
+ */
+export async function fetchAndCompileGutendexBook(book: GutendexBook): Promise<CompileResult> {
+  let chapters: RawChapter[] = [];
+
+  if (book.wikisourcePages && book.wikisourcePages.length > 0) {
+    if (book.wikisourcePages.length === 1) {
+      const only = book.wikisourcePages[0];
+      const parsed = await fetchWikisourcePageHtml(only.page);
+      if (parsed) {
+        chapters = extractWikisourceChaptersFromHtml(parsed.html, only.chapterTitle);
       }
+    } else {
+      chapters = await fetchChaptersInBatches(book.wikisourcePages);
     }
   } else if (book.wikisourceRootPage) {
-    const rootParsed = await fetchWikisourcePageHtml(book.wikisourceRootPage);
-    const resolvedRootTitle = rootParsed?.title ?? book.wikisourceRootPage;
-    const rootParagraphs = rootParsed ? extractWikisourceParagraphs(rootParsed.html) : [];
-
-    // 1. Check direct subpages (`Book_Title/Chapter_1`, etc.)
-    if (rootParagraphs.length < 6) {
-      const subpages = await discoverWikisourceSubpages(resolvedRootTitle);
-      for (const subTitle of subpages) {
-        const parsed = await fetchWikisourcePageHtml(subTitle);
-        if (!parsed) continue;
-        const paragraphs = extractWikisourceParagraphs(parsed.html);
-        if (paragraphs.length >= 2) {
-          const shortLabel = subTitle.slice(resolvedRootTitle.length + 1).replace(/_/g, ' ').trim();
-          chapters.push({
-            title: shortLabel || subTitle,
-            paragraphs,
-          });
-        }
-      }
+    // 1. Always check direct subpages first (never skip when root has a preface/TOC!)
+    const directSubpages = await discoverWikisourceSubpages(book.wikisourceRootPage);
+    if (directSubpages.length > 0) {
+      chapters = await fetchChaptersInBatches(
+        buildChapterSpecsFromSubpages(directSubpages, book.wikisourceRootPage)
+      );
     }
 
-    // 2. If root was a version/disambiguation page linking to another edition, follow linked subworks!
-    if (chapters.length === 0 && rootParagraphs.length < 4 && rootParsed) {
-      const linkedWorks = extractWikisourceLinkedSubworks(rootParsed.html, resolvedRootTitle);
-      for (const linkedTitle of linkedWorks.slice(0, 3)) {
-        const parsed = await fetchWikisourcePageHtml(linkedTitle);
-        if (!parsed) continue;
-        const paragraphs = extractWikisourceParagraphs(parsed.html);
-        if (paragraphs.length >= 2) {
-          chapters.push({
-            title: normalizeDisplayTitle(linkedTitle.split('/').pop() ?? linkedTitle),
-            paragraphs,
-          });
-          if (chapters.length >= 2) break;
-        } else {
-          // Linked edition might itself be a multi-chapter root (`Pride_and_Prejudice_(1817)`)
-          const editionSubpages = await discoverWikisourceSubpages(parsed.title);
-          for (const sub of editionSubpages.slice(0, 3)) {
-            const subParsed = await fetchWikisourcePageHtml(sub);
-            if (!subParsed) continue;
-            const subParas = extractWikisourceParagraphs(subParsed.html);
-            if (subParas.length >= 2) {
-              const shortLabel = sub.slice(parsed.title.length + 1).replace(/_/g, ' ').trim();
-              chapters.push({
-                title: shortLabel || sub,
-                paragraphs: subParas,
-              });
+    // 2. If no direct subpages, fetch root page (may be a redirect, single-page work, or disambiguation)
+    if (chapters.length === 0) {
+      const rootParsed = await fetchWikisourcePageHtml(book.wikisourceRootPage);
+      if (rootParsed) {
+        const resolvedRootTitle = rootParsed.title;
+        if (resolvedRootTitle.replace(/_/g, ' ') !== book.wikisourceRootPage.replace(/_/g, ' ')) {
+          const redirectedSubpages = await discoverWikisourceSubpages(resolvedRootTitle);
+          if (redirectedSubpages.length > 0) {
+            chapters = await fetchChaptersInBatches(
+              buildChapterSpecsFromSubpages(redirectedSubpages, resolvedRootTitle)
+            );
+          }
+        }
+
+        // 3. Check if root was a disambiguation/edition list linking to a multi-chapter edition
+        const rootParagraphs = extractWikisourceParagraphs(rootParsed.html);
+        if (chapters.length === 0 && rootParagraphs.length < 4) {
+          const linkedWorks = extractWikisourceLinkedSubworks(rootParsed.html, resolvedRootTitle);
+          for (const linkedTitle of linkedWorks.slice(0, 3)) {
+            const editionSubpages = await discoverWikisourceSubpages(linkedTitle);
+            if (editionSubpages.length > 0) {
+              chapters = await fetchChaptersInBatches(
+                buildChapterSpecsFromSubpages(editionSubpages, linkedTitle)
+              );
+              if (chapters.length > 0) break;
+            }
+
+            const linkedParsed = await fetchWikisourcePageHtml(linkedTitle);
+            if (!linkedParsed) continue;
+            const split = extractWikisourceChaptersFromHtml(
+              linkedParsed.html,
+              normalizeDisplayTitle(linkedTitle.split('/').pop() ?? linkedTitle)
+            );
+            if (split.length > 0) {
+              chapters.push(...split);
+              if (chapters.length >= 2) break;
             }
           }
-          if (chapters.length > 0) break;
+        }
+
+        // 4. Single-page work: split by internal <h2>/<h3> sections if present
+        if (chapters.length === 0) {
+          chapters = extractWikisourceChaptersFromHtml(rootParsed.html, book.title);
         }
       }
-    }
-
-    if (chapters.length === 0 && rootParagraphs.length >= 2) {
-      chapters.push({
-        title: book.title,
-        paragraphs: rootParagraphs,
-      });
     }
   }
 

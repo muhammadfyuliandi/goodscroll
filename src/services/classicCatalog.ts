@@ -156,7 +156,7 @@ export function extractWikisourceParagraphs(html: string): string[] {
       });
 
       if (paragraphs.length >= 2) {
-        return paragraphs.slice(0, 90);
+        return paragraphs.slice(0, 300);
       }
     } catch {
       // Fall through to regex extractor in non-DOM environments
@@ -197,7 +197,140 @@ export function extractWikisourceParagraphs(html: string): string[] {
     paragraphs.push(plain);
   }
 
-  return paragraphs.slice(0, 90);
+  return paragraphs.slice(0, 300);
+}
+
+const SKIPPABLE_SECTION_HEADING_RE =
+  /^(?:contents|table of contents|notes|footnotes|references|bibliography|external links|see also|navigation|license|public domain)$/i;
+
+/**
+ * Splits a single Wikisource HTML page into multiple chapters if it contains
+ * >= 2 substantial `<h2>`/`<h3>` sections (e.g., multi-part short stories or
+ * single-page books); otherwise returns a single chapter with fallbackTitle.
+ */
+export function extractWikisourceChaptersFromHtml(
+  html: string,
+  fallbackTitle: string
+): RawChapter[] {
+  const sanitized = html
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '');
+
+  const headingRe = /<h([23])[^>]*>([\s\S]*?)<\/h\1>/gi;
+  const matches: Array<{ title: string; start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+
+  while ((m = headingRe.exec(sanitized)) !== null) {
+    const rawHeading = normalizeEditorialText(
+      decodeHtml(
+        m[2]
+          .replace(/<span[^>]*class="[^"]*mw-editsection[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
+          .replace(/<[^>]+>/g, '')
+      )
+    );
+    if (!rawHeading || rawHeading.length > 96) continue;
+    if (SKIPPABLE_SECTION_HEADING_RE.test(rawHeading)) continue;
+    matches.push({ title: rawHeading, start: m.index, end: m.index + m[0].length });
+  }
+
+  if (matches.length >= 2) {
+    const sections: RawChapter[] = [];
+    for (let i = 0; i < matches.length; i += 1) {
+      const sliceStart = matches[i].end;
+      const sliceEnd = i + 1 < matches.length ? matches[i + 1].start : sanitized.length;
+      const chunkHtml = sanitized.slice(sliceStart, sliceEnd);
+      const paragraphs = extractWikisourceParagraphs(chunkHtml);
+      if (paragraphs.length >= 2) {
+        sections.push({
+          title: matches[i].title,
+          paragraphs,
+        });
+      }
+    }
+    if (sections.length >= 2) {
+      return sections;
+    }
+  }
+
+  const allParagraphs = extractWikisourceParagraphs(html);
+  if (allParagraphs.length >= 2) {
+    return [{ title: fallbackTitle, paragraphs: allParagraphs }];
+  }
+  return [];
+}
+
+/**
+ * Fetches rendered HTML for a Wikisource page using Wikimedia's CDN-cached
+ * REST HTML endpoint (CORS-enabled, avoids `action=parse` burst 429s),
+ * falling back to `action=parse` only if needed.
+ */
+export async function fetchWikisourcePageHtml(
+  page: string
+): Promise<{ html: string; title: string } | null> {
+  const normalizedPage = page.replace(/ /g, '_');
+  const restUrl = `https://en.wikisource.org/api/rest_v1/page/html/${encodeURIComponent(
+    normalizedPage
+  )}?redirect=true`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(restUrl);
+      if (res.ok) {
+        const html = await res.text();
+        if (html && html.length > 100 && !/<title>Wikimedia Error<\/title>/i.test(html)) {
+          return { html, title: page.replace(/_/g, ' ') };
+        }
+      }
+      if (res.status === 404) {
+        break;
+      }
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
+
+  // Fallback to MediaWiki action=parse API
+  const parseUrl = `https://en.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(
+    page
+  )}&prop=text&redirects=1&format=json&origin=*`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(parseUrl);
+      if (!res.ok) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        return null;
+      }
+      const textBody = await res.text();
+      if (!textBody.trim().startsWith('{')) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+        return null;
+      }
+      const json = JSON.parse(textBody) as {
+        parse?: { title?: string; text?: { '*'?: string } };
+      };
+      const html = json.parse?.text?.['*'];
+      if (!html) return null;
+      return { html, title: json.parse?.title ?? page.replace(/_/g, ' ') };
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -240,28 +373,14 @@ export async function fetchAndCompileClassic(spec: LiveClassicSpec): Promise<Com
   const chapters: RawChapter[] = [];
 
   for (const entry of spec.pages) {
-    const url = `https://en.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(
-      entry.page
-    )}&prop=text&redirects=1&format=json&origin=*`;
-
-    try {
-      const response = await fetch(url);
-      if (!response.ok) continue;
-      const json = (await response.json()) as {
-        parse?: { text?: { '*'?: string } };
-      };
-      const html = json.parse?.text?.['*'];
-      if (!html) continue;
-
-      const paragraphs = extractWikisourceParagraphs(html);
-      if (paragraphs.length >= 2) {
-        chapters.push({
-          title: entry.chapterTitle,
-          paragraphs,
-        });
-      }
-    } catch {
-      // Skip unreachable chapter gracefully
+    const parsed = await fetchWikisourcePageHtml(entry.page);
+    if (!parsed) continue;
+    const paragraphs = extractWikisourceParagraphs(parsed.html);
+    if (paragraphs.length >= 2) {
+      chapters.push({
+        title: entry.chapterTitle,
+        paragraphs,
+      });
     }
   }
 
