@@ -217,6 +217,16 @@ const CURATED_CLASSICS: GutendexBook[] = [
     categories: ['philosophy', 'popular'],
     wikisourceRootPage: 'The_Meditations_of_the_Emperor_Marcus_Antoninus',
   },
+  {
+    id: 1017,
+    bookId: 'classic-odyssey',
+    title: 'The Odyssey',
+    author: 'Homer',
+    genre: 'Fiction',
+    downloadCount: 96000,
+    categories: ['popular', 'fiction'],
+    wikisourceRootPage: 'The_Odyssey_(Butler)',
+  },
 ];
 
 const WIKISOURCE_API = 'https://en.wikisource.org/w/api.php';
@@ -529,16 +539,40 @@ export async function fetchAndCompileGutendexBook(book: GutendexBook): Promise<C
     }
   } else if (book.wikisourceRootPage) {
     // 1. Always check direct subpages first (never skip when root has a preface/TOC!)
-    const directSubpages = await discoverWikisourceSubpages(book.wikisourceRootPage);
-    if (directSubpages.length > 0) {
+    let bestRoot = book.wikisourceRootPage;
+    let bestSubpages = await discoverWikisourceSubpages(book.wikisourceRootPage);
+
+    // If a versions/disambiguation page happens to have only a few stray subpages (e.g.
+    // `The Odyssey/Book IX, XI, XII`), check linked full editions (e.g. `The Odyssey (Butler)`
+    // with 24 books) and prefer whichever has more chapters!
+    let cachedRootParsed: { html: string; title: string } | null = null;
+    if (bestSubpages.length <= 4) {
+      cachedRootParsed = await fetchWikisourcePageHtml(book.wikisourceRootPage);
+      if (cachedRootParsed) {
+        const linkedWorks = extractWikisourceLinkedSubworks(
+          cachedRootParsed.html,
+          cachedRootParsed.title
+        );
+        for (const linkedTitle of linkedWorks.slice(0, 4)) {
+          const editionSubpages = await discoverWikisourceSubpages(linkedTitle);
+          if (editionSubpages.length > bestSubpages.length) {
+            bestRoot = linkedTitle;
+            bestSubpages = editionSubpages;
+            if (bestSubpages.length >= 8) break;
+          }
+        }
+      }
+    }
+
+    if (bestSubpages.length > 0) {
       chapters = await fetchChaptersInBatches(
-        buildChapterSpecsFromSubpages(directSubpages, book.wikisourceRootPage)
+        buildChapterSpecsFromSubpages(bestSubpages, bestRoot)
       );
     }
 
-    // 2. If no direct subpages, fetch root page (may be a redirect, single-page work, or disambiguation)
+    // 2. If no subpages yielded chapters, fall back to root page (redirect, linked single-page, or section split)
     if (chapters.length === 0) {
-      const rootParsed = await fetchWikisourcePageHtml(book.wikisourceRootPage);
+      const rootParsed = cachedRootParsed ?? (await fetchWikisourcePageHtml(book.wikisourceRootPage));
       if (rootParsed) {
         const resolvedRootTitle = rootParsed.title;
         if (resolvedRootTitle.replace(/_/g, ' ') !== book.wikisourceRootPage.replace(/_/g, ' ')) {
@@ -550,19 +584,11 @@ export async function fetchAndCompileGutendexBook(book: GutendexBook): Promise<C
           }
         }
 
-        // 3. Check if root was a disambiguation/edition list linking to a multi-chapter edition
+        // 3. Check if root was a disambiguation/edition list linking to a single-page edition
         const rootParagraphs = extractWikisourceParagraphs(rootParsed.html);
         if (chapters.length === 0 && rootParagraphs.length < 4) {
           const linkedWorks = extractWikisourceLinkedSubworks(rootParsed.html, resolvedRootTitle);
           for (const linkedTitle of linkedWorks.slice(0, 3)) {
-            const editionSubpages = await discoverWikisourceSubpages(linkedTitle);
-            if (editionSubpages.length > 0) {
-              chapters = await fetchChaptersInBatches(
-                buildChapterSpecsFromSubpages(editionSubpages, linkedTitle)
-              );
-              if (chapters.length > 0) break;
-            }
-
             const linkedParsed = await fetchWikisourcePageHtml(linkedTitle);
             if (!linkedParsed) continue;
             const split = extractWikisourceChaptersFromHtml(
